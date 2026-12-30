@@ -38,6 +38,7 @@ public class IndexingService {
     private final CodeFileFilter fileFilter;
     private final CodeChunker codeChunker;
     private final GitHubRateLimiter rateLimiter;
+    private final EmbeddingRateLimiter embeddingRateLimiter;
     private final VectorStore vectorStore;
 
     @Value("${app.indexing.max-file-bytes:102400}")
@@ -109,7 +110,7 @@ public class IndexingService {
                 batch.add(chunk);
                 totalChunks++;
                 if (batch.size() == VECTOR_BATCH_SIZE) {
-                    vectorStore.add(List.copyOf(batch));
+                    addEmbeddingBatch(List.copyOf(batch));
                     batch.clear();
                 }
             }
@@ -122,7 +123,7 @@ public class IndexingService {
         }
 
         if (!batch.isEmpty()) {
-            vectorStore.add(List.copyOf(batch));
+            addEmbeddingBatch(List.copyOf(batch));
         }
 
         updateProgress(repoId, filePaths.size(), processed, totalChunks, IndexStatus.INDEXING, null);
@@ -132,6 +133,10 @@ public class IndexingService {
         }
 
         markReady(repoId, filePaths.size(), processed, totalChunks, indexedPushedAt, repo.getFullName());
+    }
+
+    private void addEmbeddingBatch(List<Document> batch) {
+        embeddingRateLimiter.execute(() -> vectorStore.add(batch));
     }
 
 
