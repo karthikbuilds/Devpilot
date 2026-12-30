@@ -2,9 +2,12 @@ package DevPilot.backend.services.indexing;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.ai.document.Document;
@@ -17,7 +20,9 @@ import DevPilot.backend.entity.IndexStatus;
 import devPilot.backend.entity.Repository;
 import DevPilot.backend.exceptions.BadRequestException;
 import DevPilot.backend.exceptions.NotFoundException;
+import DevPilot.backend.entity.RepositoryIndexedFile;
 import DevPilot.backend.repository.RepositoryRepository;
+import DevPilot.backend.repository.RepositoryIndexedFileRepository;
 import DevPilot.backend.services.UserService;
 import DevPilot.backend.services.ai.RagSettings;
 import DevPilot.backend.services.github.GitHubRateLimiter;
@@ -33,6 +38,7 @@ public class IndexingService {
     private static final int PROGRESS_EVERY_N_FILES = 5;
 
     private final RepositoryRepository repositoryRepository;
+    private final RepositoryIndexedFileRepository indexedFileRepository;
     private final UserService userService;
     private final GithubApiClient gitHubApiClient;
     private final CodeFileFilter fileFilter;
@@ -72,7 +78,7 @@ public class IndexingService {
     }
 
 
-    private void doIndex(UUID repoId, UUID userId) {
+    void doIndex(UUID repoId, UUID userId) {
         Repository repo = repositoryRepository.findByIdAndUserId(repoId, userId)
                 .orElseThrow(() -> new NotFoundException("Repository not found"));
         Instant indexedPushedAt = repo.getGithubPushedAt();
@@ -81,67 +87,153 @@ public class IndexingService {
 
         Map<String, Object> tree = github.getRepoTree(
                 repo.getOwner(), repo.getName(), repo.getDefaultBranch());
-        List<String> filePaths = listIndexableFiles(tree);
-        deleteExistingVectors(repoId.toString());
+        List<IndexableFile> files = listIndexableFiles(tree);
+        List<RepositoryIndexedFile> indexedFiles = indexedFileRepository.findByRepositoryId(repoId);
+        Map<String, RepositoryIndexedFile> indexedByPath = indexedFiles.stream()
+                .collect(Collectors.toMap(RepositoryIndexedFile::getFilePath, file -> file));
+        Map<String, IndexableFile> currentByPath = files.stream()
+                .collect(Collectors.toMap(IndexableFile::path, file -> file));
+        Set<String> currentPaths = currentByPath.keySet();
+        List<RepositoryIndexedFile> removedFiles = indexedFiles.stream()
+                .filter(file -> !currentPaths.contains(file.getFilePath()))
+                .toList();
 
-        updateProgress(repoId, filePaths.size(), 0, 0, IndexStatus.INDEXING, null);
+        if (indexedFiles.isEmpty()) {
+            deleteExistingVectors(repoId.toString());
+        } else {
+            for (RepositoryIndexedFile removedFile : removedFiles) {
+                deleteFileVectors(repoId.toString(), removedFile.getFilePath());
+            }
+            if (!removedFiles.isEmpty()) {
+                indexedFileRepository.deleteAll(removedFiles);
+            }
+        }
+
+        int totalChunks = indexedFiles.stream()
+                .filter(indexedFile -> {
+                    IndexableFile currentFile = currentByPath.get(indexedFile.getFilePath());
+                    return currentFile != null && currentFile.blobSha().equals(indexedFile.getBlobSha());
+                })
+                .mapToInt(RepositoryIndexedFile::getChunkCount)
+                .sum();
+
+        updateProgress(repoId, files.size(), 0, totalChunks, IndexStatus.INDEXING, null);
 
         List<Document> batch = new ArrayList<>();
+        Map<String, Integer> batchChunkCounts = new HashMap<>();
+        Map<String, PendingIndexedFile> pendingFiles = new HashMap<>();
         int processed = 0;
-        int totalChunks = 0;
         int failedFiles = 0;
         String firstFailedPath = null;
+        String firstFailureReason = null;
 
-        for (String path : filePaths) {
-            List<Document> chunks = List.of();
-            try {
-                String content = github.getFileContent(
-                        repo.getOwner(), repo.getName(), path);
-                chunks = codeChunker.chunkFile(repoId.toString(), path, content);
-            } catch (Exception ex) {
-                log.warn("Skipping file {} in {}: {}", path, repo.getFullName(), ex.getMessage());
-                failedFiles++;
-                if (firstFailedPath == null) {
-                    firstFailedPath = path;
+        for (IndexableFile file : files) {
+            RepositoryIndexedFile existingFile = indexedByPath.get(file.path());
+            if (existingFile != null && existingFile.getBlobSha().equals(file.blobSha())) {
+                processed++;
+                if (processed % PROGRESS_EVERY_N_FILES == 0 || processed == files.size()) {
+                    updateProgress(repoId, files.size(), processed, totalChunks, IndexStatus.INDEXING, null);
                 }
+                continue;
             }
 
-            for (Document chunk : chunks) {
-                batch.add(chunk);
-                totalChunks++;
-                if (batch.size() == VECTOR_BATCH_SIZE) {
-                    addEmbeddingBatch(List.copyOf(batch));
-                    batch.clear();
+            if (!indexedFiles.isEmpty()) {
+                deleteFileVectors(repoId.toString(), file.path());
+            }
+            rateLimiter.pause();
+
+            List<Document> chunks;
+            try {
+                String content = github.getFileContent(
+                        repo.getOwner(), repo.getName(), file.path());
+                chunks = codeChunker.chunkFile(repoId.toString(), file.path(), content);
+            } catch (Exception ex) {
+                log.warn("Skipping file {} in {}: {}", file.path(), repo.getFullName(), ex.getMessage());
+                failedFiles++;
+                if (firstFailedPath == null) {
+                    firstFailedPath = file.path();
+                    firstFailureReason = ex.getClass().getSimpleName() + ": " + ex.getMessage();
+                }
+                processed++;
+                if (processed % PROGRESS_EVERY_N_FILES == 0 || processed == files.size()) {
+                    updateProgress(repoId, files.size(), processed, totalChunks, IndexStatus.INDEXING, null);
+                }
+                continue;
+            }
+
+            totalChunks += chunks.size();
+            RepositoryIndexedFile updatedFile = existingFile != null
+                    ? existingFile
+                    : RepositoryIndexedFile.builder()
+                            .repositoryId(repoId)
+                            .filePath(file.path())
+                            .build();
+            updatedFile.setBlobSha(file.blobSha());
+            updatedFile.setChunkCount(chunks.size());
+
+            if (chunks.isEmpty()) {
+                indexedFileRepository.save(updatedFile);
+            } else {
+                pendingFiles.put(file.path(), new PendingIndexedFile(updatedFile, chunks.size()));
+                for (Document chunk : chunks) {
+                    batch.add(chunk);
+                    batchChunkCounts.merge(file.path(), 1, Integer::sum);
+                    if (batch.size() == VECTOR_BATCH_SIZE) {
+                        flushEmbeddingBatch(batch, batchChunkCounts, pendingFiles);
+                    }
                 }
             }
 
             processed++;
-            if (processed % PROGRESS_EVERY_N_FILES == 0 || processed == filePaths.size()) {
-                updateProgress(repoId, filePaths.size(), processed, totalChunks, IndexStatus.INDEXING, null);
+            if (processed % PROGRESS_EVERY_N_FILES == 0 || processed == files.size()) {
+                updateProgress(repoId, files.size(), processed, totalChunks, IndexStatus.INDEXING, null);
             }
-            rateLimiter.pause();
         }
 
         if (!batch.isEmpty()) {
-            addEmbeddingBatch(List.copyOf(batch));
+            flushEmbeddingBatch(batch, batchChunkCounts, pendingFiles);
         }
 
-        updateProgress(repoId, filePaths.size(), processed, totalChunks, IndexStatus.INDEXING, null);
+        updateProgress(repoId, files.size(), processed, totalChunks, IndexStatus.INDEXING, null);
         if (failedFiles > 0) {
             throw new IllegalStateException(
-                    "Could not index " + failedFiles + " file(s); first failure: " + firstFailedPath);
+                    "Could not index " + failedFiles + " file(s); first failure: "
+                            + firstFailedPath + " (" + firstFailureReason + ")");
         }
 
-        markReady(repoId, filePaths.size(), processed, totalChunks, indexedPushedAt, repo.getFullName());
+        markReady(repoId, files.size(), processed, totalChunks, indexedPushedAt, repo.getFullName());
     }
 
     private void addEmbeddingBatch(List<Document> batch) {
         embeddingRateLimiter.execute(() -> vectorStore.add(batch));
     }
 
+    private void flushEmbeddingBatch(
+            List<Document> batch,
+            Map<String, Integer> batchChunkCounts,
+            Map<String, PendingIndexedFile> pendingFiles) {
+        addEmbeddingBatch(List.copyOf(batch));
+
+        List<RepositoryIndexedFile> completedFiles = new ArrayList<>();
+        for (Map.Entry<String, Integer> batchEntry : batchChunkCounts.entrySet()) {
+            PendingIndexedFile pendingFile = pendingFiles.get(batchEntry.getKey());
+            pendingFile.persistedChunks += batchEntry.getValue();
+            if (pendingFile.persistedChunks == pendingFile.expectedChunks) {
+                completedFiles.add(pendingFile.indexedFile);
+                pendingFiles.remove(batchEntry.getKey());
+            }
+        }
+        if (!completedFiles.isEmpty()) {
+            indexedFileRepository.saveAll(completedFiles);
+        }
+
+        batch.clear();
+        batchChunkCounts.clear();
+    }
+
 
     @SuppressWarnings("unchecked")
-    private List<String> listIndexableFiles(Map<String, Object> tree) {
+    private List<IndexableFile> listIndexableFiles(Map<String, Object> tree) {
         if (tree == null || !(tree.get("tree") instanceof List<?>)) {
             throw new IllegalStateException("GitHub did not return a repository file tree");
         }
@@ -157,13 +249,42 @@ public class IndexingService {
                     long size = entry.get("size") instanceof Number n ? n.longValue() : 0L;
                     return fileFilter.isEligible(path, size, maxFileBytes);
                 })
-                .map(entry -> String.valueOf(entry.get("path")))
+                .map(entry -> {
+                    String path = String.valueOf(entry.get("path"));
+                    String blobSha = String.valueOf(entry.get("sha"));
+                    if (blobSha.isBlank() || "null".equals(blobSha)) {
+                        throw new IllegalStateException("GitHub file tree omitted blob SHA for " + path);
+                    }
+                    return new IndexableFile(path, blobSha);
+                })
                 .toList();
+    }
+
+    private void deleteFileVectors(String repoId, String filePath) {
+        var builder = new FilterExpressionBuilder();
+        var filter = builder.and(
+                builder.eq(RagSettings.METADATA_REPO_ID, repoId),
+                builder.eq("filePath", filePath)).build();
+        vectorStore.delete(filter);
     }
 
     private void deleteExistingVectors(String repoId) {
         var filter = new FilterExpressionBuilder().eq(RagSettings.METADATA_REPO_ID, repoId).build();
         vectorStore.delete(filter);
+    }
+
+    private record IndexableFile(String path, String blobSha) {
+    }
+
+    private static final class PendingIndexedFile {
+        private final RepositoryIndexedFile indexedFile;
+        private final int expectedChunks;
+        private int persistedChunks;
+
+        private PendingIndexedFile(RepositoryIndexedFile indexedFile, int expectedChunks) {
+            this.indexedFile = indexedFile;
+            this.expectedChunks = expectedChunks;
+        }
     }
 
     protected void updateProgress(
