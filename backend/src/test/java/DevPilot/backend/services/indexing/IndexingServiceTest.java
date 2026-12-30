@@ -15,7 +15,7 @@ import DevPilot.backend.repository.RepositoryRepository;
 import DevPilot.backend.services.UserService;
 import DevPilot.backend.services.github.GitHubRateLimiter;
 import DevPilot.backend.services.github.GithubApiClient;
-import devPilot.backend.entity.Repository;
+import DevPilot.backend.entity.Repository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
@@ -24,8 +24,11 @@ import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -126,6 +129,61 @@ class IndexingServiceTest {
         assertThat(repository.getFilesTotal()).isEqualTo(3);
         assertThat(repository.getFilesProcessed()).isEqualTo(3);
         assertThat(repository.getIndexStatus()).isEqualTo(IndexStatus.READY);
+    }
+
+    @Test
+    void startIndexingUsesAnAtomicDatabaseClaim() {
+        repository.setIndexStatus(IndexStatus.PENDING);
+        when(repositoryRepository.claimForIndexing(
+                eq(repoId), eq(userId), eq(IndexStatus.INDEXING),
+                any(Instant.class), any(Instant.class)))
+                .thenReturn(1);
+
+        Repository started = indexingService.startIndexing(repoId, userId);
+
+        assertThat(started.getIndexStatus()).isEqualTo(IndexStatus.INDEXING);
+        verify(repositoryRepository).claimForIndexing(
+                eq(repoId), eq(userId), eq(IndexStatus.INDEXING),
+                any(Instant.class), any(Instant.class));
+    }
+
+    @Test
+    void startIndexingCanClaimAStaleIndexingRecord() {
+        repository.setIndexStatus(IndexStatus.INDEXING);
+        when(repositoryRepository.claimForIndexing(
+                eq(repoId), eq(userId), eq(IndexStatus.INDEXING),
+                any(Instant.class), any(Instant.class)))
+                .thenReturn(1);
+
+        Repository started = indexingService.startIndexing(repoId, userId);
+
+        assertThat(started.getIndexStatus()).isEqualTo(IndexStatus.INDEXING);
+    }
+
+    @Test
+    void startIndexingRejectsWhenAnotherRequestWinsTheDatabaseClaim() {
+        repository.setIndexStatus(IndexStatus.PENDING);
+        when(repositoryRepository.claimForIndexing(
+                eq(repoId), eq(userId), eq(IndexStatus.INDEXING),
+                any(Instant.class), any(Instant.class)))
+                .thenReturn(0);
+
+        assertThatThrownBy(() -> indexingService.startIndexing(repoId, userId))
+                .hasMessage("Repository is already being indexed");
+    }
+
+    @Test
+    void startupRecoveryResetsInterruptedIndexingStatuses() {
+        when(repositoryRepository.resetInterruptedIndexing(
+                eq(IndexStatus.INDEXING), eq(IndexStatus.PENDING), anyString(),
+                any(Instant.class), any(Instant.class)))
+                .thenReturn(1);
+
+        indexingService.recoverInterruptedIndexing();
+
+        verify(repositoryRepository).resetInterruptedIndexing(
+                eq(IndexStatus.INDEXING), eq(IndexStatus.PENDING), anyString(),
+                any(Instant.class), any(Instant.class));
     }
 
     private static Map<String, Object> treeEntry(String path, String sha) {

@@ -16,7 +16,7 @@ import DevPilot.backend.dto.ChatMessageResponse;
 import DevPilot.backend.dto.CitationDto;
 import DevPilot.backend.entity.MessageRole;
 import DevPilot.backend.repository.ChatMessageRepository;
-import devPilot.backend.entity.ChatMessage;
+import DevPilot.backend.entity.ChatMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 

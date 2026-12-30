@@ -1,5 +1,6 @@
 package DevPilot.backend.services.indexing;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -14,10 +15,12 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 
 import DevPilot.backend.entity.IndexStatus;
-import devPilot.backend.entity.Repository;
+import DevPilot.backend.entity.Repository;
 import DevPilot.backend.exceptions.BadRequestException;
 import DevPilot.backend.exceptions.NotFoundException;
 import DevPilot.backend.entity.RepositoryIndexedFile;
@@ -36,6 +39,7 @@ import lombok.extern.slf4j.Slf4j;
 public class IndexingService {
     private static final int VECTOR_BATCH_SIZE = 32;
     private static final int PROGRESS_EVERY_N_FILES = 5;
+    private static final Duration INDEXING_STALE_AFTER = Duration.ofMinutes(5);
 
     private final RepositoryRepository repositoryRepository;
     private final RepositoryIndexedFileRepository indexedFileRepository;
@@ -50,11 +54,17 @@ public class IndexingService {
     @Value("${app.indexing.max-file-bytes:102400}")
     private long maxFileBytes;
 
+    @Value("${app.indexing.recovery-enabled:true}")
+    private boolean startupRecoveryEnabled = true;
+
     public Repository startIndexing(UUID repoId, UUID userId) {
         Repository repo = repositoryRepository.findByIdAndUserId(repoId, userId)
                 .orElseThrow(() -> new NotFoundException("Repository not found"));
 
-        if (repo.getIndexStatus() == IndexStatus.INDEXING) {
+        Instant now = Instant.now();
+        int claimed = repositoryRepository.claimForIndexing(
+                repoId, userId, IndexStatus.INDEXING, now, now.minus(INDEXING_STALE_AFTER));
+        if (claimed == 0) {
             throw new BadRequestException("Repository is already being indexed");
         }
 
@@ -63,8 +73,26 @@ public class IndexingService {
         repo.setFilesTotal(0);
         repo.setChunkCount(0);
         repo.setErrorMessage(null);
-        repo.setUpdatedAt(Instant.now());
-        return repositoryRepository.save(repo);
+        repo.setUpdatedAt(now);
+        return repo;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void recoverInterruptedIndexing() {
+        if (!startupRecoveryEnabled) {
+            return;
+        }
+
+        Instant now = Instant.now();
+        int recovered = repositoryRepository.resetInterruptedIndexing(
+                IndexStatus.INDEXING,
+                IndexStatus.PENDING,
+                "Indexing stopped making progress and was marked pending. Please retry indexing.",
+                now,
+                now.minus(INDEXING_STALE_AFTER));
+        if (recovered > 0) {
+            log.warn("Reset {} interrupted repository indexing job(s)", recovered);
+        }
     }
 
     @Async("indexingExecutor")

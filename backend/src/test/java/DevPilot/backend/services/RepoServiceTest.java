@@ -19,7 +19,7 @@ import DevPilot.backend.entity.IndexStatus;
 import DevPilot.backend.entity.User;
 import DevPilot.backend.repository.RepositoryRepository;
 import DevPilot.backend.services.github.GithubApiClient;
-import devPilot.backend.entity.Repository;
+import DevPilot.backend.entity.Repository;
 
 @ExtendWith(MockitoExtension.class)
 class RepoServiceTest {

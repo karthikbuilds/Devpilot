@@ -1,4 +1,4 @@
-package devPilot.backend.entity;
+package DevPilot.backend.entity;
 
 import java.time.Instant;
 import java.util.UUID;

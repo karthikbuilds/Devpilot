@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import DevPilot.backend.dto.IndexStatusResponse;
 import DevPilot.backend.dto.RepositoryResponse;
-import devPilot.backend.entity.Repository;
+import DevPilot.backend.entity.Repository;
 import DevPilot.backend.security.CurrentUser;
 import DevPilot.backend.services.RepoService;
 import DevPilot.backend.services.indexing.IndexingService;

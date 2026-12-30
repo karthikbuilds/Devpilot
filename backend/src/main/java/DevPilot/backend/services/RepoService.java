@@ -18,7 +18,7 @@ import DevPilot.backend.entity.User;
 import DevPilot.backend.exceptions.NotFoundException;
 import DevPilot.backend.repository.RepositoryRepository;
 import DevPilot.backend.services.github.GithubApiClient;
-import devPilot.backend.entity.Repository;
+import DevPilot.backend.entity.Repository;
 
 import lombok.RequiredArgsConstructor;
 

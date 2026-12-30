@@ -2,6 +2,7 @@ package DevPilot.backend.services;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +21,9 @@ import DevPilot.backend.services.ai.ChatPromptBuilder;
 import DevPilot.backend.services.ai.ChatStreamHandler;
 import DevPilot.backend.services.ai.CitationMapper;
 import DevPilot.backend.services.ai.CodeContextRetriever;
-import devPilot.backend.entity.ChatMessage;
+import DevPilot.backend.entity.ChatMessage;
 import DevPilot.backend.entity.ChatSession;
-import devPilot.backend.entity.Repository;
+import DevPilot.backend.entity.Repository;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -110,6 +111,13 @@ public class ChatService {
             throw new BadRequestException("Repository is not ready for chat");
         }
 
+        List<ChatMessageResponse> history = chatMessageRepository
+                .findTop6BySessionIdOrderByCreatedAtDescIdDesc(session.getId())
+                .reversed()
+                .stream()
+                .map(this::toMessageResponse)
+                .toList();
+
         // 2. Persist the user's message
         ChatMessage userMessage = chatMessageRepository.save(ChatMessage.builder()
                 .sessionId(session.getId())
@@ -118,11 +126,21 @@ public class ChatService {
                 .build());
 
         // 3. RAG retrieval — find code chunks similar to the question
-        var retrievedContext = codeContextRetriever.retrieve(repo.getId(), userContent);
+        String retrievalQuery = history.stream()
+                .filter(message -> message.role() == MessageRole.USER)
+                .map(ChatMessageResponse::content)
+                .collect(Collectors.joining("\n"));
+        if (!retrievalQuery.isBlank()) {
+            retrievalQuery += "\n" + userContent;
+        } else {
+            retrievalQuery = userContent;
+        }
+        var retrievedContext = codeContextRetriever.retrieve(repo.getId(), retrievalQuery);
 
         // 4. Build LLM prompts from retrieved context + question
         String systemPrompt = chatPromptBuilder.systemPrompt(repo.getFullName());
-        String userPrompt = chatPromptBuilder.userPrompt(retrievedContext.contextText(), userContent);
+        String userPrompt = chatPromptBuilder.userPrompt(
+                retrievedContext.contextText(), history, userContent);
 
         // 5. Stream OpenAI response to the client (SSE)
         return chatStreamHandler.stream(

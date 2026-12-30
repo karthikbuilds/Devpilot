@@ -1,5 +1,9 @@
 package DevPilot.backend.services.ai;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
+import DevPilot.backend.dto.ChatMessageResponse;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,19 +22,31 @@ public class ChatPromptBuilder {
         return """
                 You are DevPilot, an expert assistant for the %s codebase.
                 Answer using ONLY the provided code context.
+                Use conversation history only to understand follow-up references, not as evidence about the code.
                 If the context is insufficient, say you are unsure.
                 Cite file paths and line ranges when relevant.
                 Be concise and technical.
                 """.formatted(repositoryFullName);
     }
 
-    public String userPrompt(String codeContext, String question) {
+    public String userPrompt(
+            String codeContext,
+            List<ChatMessageResponse> history,
+            String question) {
+        String conversation = history.isEmpty()
+                ? "No previous messages."
+                : history.stream()
+                        .map(message -> message.role() + ": " + message.content())
+                        .collect(Collectors.joining("\n"));
         return """
+                Conversation history (oldest first):
+                %s
+
                 Code context:
                 %s
 
                 User question:
                 %s
-                """.formatted(codeContext, question);
+                """.formatted(conversation, codeContext, question);
     }
 }
