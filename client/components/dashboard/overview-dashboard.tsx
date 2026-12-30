@@ -63,6 +63,7 @@ export function OverviewDashboard() {
         (repo) => repo.indexStatus === "INDEXING"
     ).length;
     const failedCount = repos.filter((repo) => repo.indexStatus === "FAILED").length;
+    const outdatedCount = repos.filter((repo) => repo.indexStatus === "OUTDATED").length;
     const totalChunks = repos.reduce((sum, repo) => sum + repo.chunkCount, 0);
     const recentRepos = [...repos]
         .sort((a, b) => {
@@ -101,8 +102,14 @@ export function OverviewDashboard() {
                         />
                         <StatCard
                             label="Needs attention"
-                            value={failedCount}
-                            hint={failedCount > 0 ? "Review failed indexing jobs" : "All repos healthy"}
+                            value={failedCount + outdatedCount}
+                            hint={
+                                outdatedCount > 0
+                                    ? `${outdatedCount} need re-indexing`
+                                    : failedCount > 0
+                                        ? "Review failed indexing jobs"
+                                        : "All repos healthy"
+                            }
                             icon={failedCount > 0 ? AlertCircle : LoaderCircle}
                         />
                     </>
@@ -188,6 +195,10 @@ export function OverviewDashboard() {
                                         <Badge variant="secondary">
                                             {repos.filter((repo) => repo.indexStatus === "PENDING").length}
                                         </Badge>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-sm text-muted-foreground">Needs re-indexing</span>
+                                        <Badge variant="secondary">{outdatedCount}</Badge>
                                     </div>
                                     <div className="flex items-center justify-between gap-3">
                                         <span className="text-sm text-muted-foreground">Failed</span>

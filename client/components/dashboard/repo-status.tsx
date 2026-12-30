@@ -8,6 +8,8 @@ export function indexStatusLabel(status: IndexStatus) {
             return "Ready";
         case "INDEXING":
             return "Indexing";
+        case "OUTDATED":
+            return "Updates available";
         case "FAILED":
             return "Failed";
         default:
@@ -27,7 +29,7 @@ export function IndexStatusBadge({
             ? "default"
             : status === "FAILED"
                 ? "destructive"
-                : status === "INDEXING"
+                : status === "INDEXING" || status === "OUTDATED"
                     ? "secondary"
                     : "outline";
 

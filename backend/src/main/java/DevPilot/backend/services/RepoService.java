@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import DevPilot.backend.dto.IndexStatusResponse;
 import DevPilot.backend.dto.RepositoryResponse;
+import DevPilot.backend.entity.IndexStatus;
 import DevPilot.backend.entity.User;
 import DevPilot.backend.exceptions.NotFoundException;
 import DevPilot.backend.repository.RepositoryRepository;
@@ -58,6 +59,9 @@ public class RepoService {
             repo.setLanguage(remote.get("language") != null ? String.valueOf(remote.get("language")) : null);
             repo.setHtmlUrl(remote.get("html_url") != null ? String.valueOf(remote.get("html_url")) : null);
             repo.setDescription(remote.get("description") != null ? String.valueOf(remote.get("description")) : null);
+            Instant githubPushedAt = toInstant(remote.get("pushed_at"));
+            repo.setGithubPushedAt(githubPushedAt);
+            updateIndexStatus(repo, githubPushedAt);
             repo.setUpdatedAt(Instant.now());
             if (repo.getOwner() == null || repo.getOwner().isBlank()) {
                 Object ownerObj = remote.get("owner");
@@ -127,5 +131,24 @@ public class RepoService {
             return number.longValue();
         }
         return Long.parseLong(String.valueOf(value));
+    }
+
+    private static Instant toInstant(Object value) {
+        return value == null ? null : Instant.parse(String.valueOf(value));
+    }
+
+    private static void updateIndexStatus(Repository repo, Instant githubPushedAt) {
+        if (repo.getIndexedAt() == null
+                || githubPushedAt == null
+                || repo.getIndexStatus() == IndexStatus.INDEXING
+                || repo.getIndexStatus() == IndexStatus.FAILED) {
+            return;
+        }
+
+        if (!githubPushedAt.equals(repo.getIndexedPushedAt())) {
+            repo.setIndexStatus(IndexStatus.OUTDATED);
+        } else if (repo.getIndexStatus() == IndexStatus.OUTDATED) {
+            repo.setIndexStatus(IndexStatus.READY);
+        }
     }
 }

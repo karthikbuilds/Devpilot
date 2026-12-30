@@ -4,5 +4,6 @@ public enum IndexStatus {
     PENDING,
     INDEXING,
     READY,
+    OUTDATED,
     FAILED
 }

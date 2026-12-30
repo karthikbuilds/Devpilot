@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { api, type IndexStatusResponse, type Repository } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
@@ -38,20 +38,38 @@ function mergeIndexStatus(repo: Repository, status: IndexStatusResponse): Reposi
 }
 
 export function useRepos() {
-    return useQuery({
+    const queryClient = useQueryClient();
+    const initialSyncStarted = useRef(false);
+    const reposQuery = useQuery({
         queryKey: queryKeys.repos.list(),
         queryFn: async () => {
-            const repos = await api.listRepos(false);
-            if (repos.length === 0) {
-                return api.listRepos(true);
-            }
-            return repos;
+            return api.listRepos(false);
         },
         staleTime: 30_000,
         refetchInterval: (query) =>
             hasIndexingRepos(query.state.data) ? INDEXING_POLL_MS : false,
         refetchIntervalInBackground: true,
     });
+
+    useEffect(() => {
+        if (!reposQuery.isSuccess || initialSyncStarted.current) return;
+        initialSyncStarted.current = true;
+
+        void api.listRepos(true)
+            .then((repos) => {
+                queryClient.setQueryData(queryKeys.repos.list(), repos);
+            })
+            .catch((error: unknown) => {
+                toast.add({
+                    title: "Could not check GitHub for updates",
+                    description:
+                        error instanceof Error ? error.message : "Repository sync failed",
+                    type: "error",
+                });
+            });
+    }, [queryClient, reposQuery.isSuccess]);
+
+    return reposQuery;
 }
 
 export function useRepository(repoId: string) {

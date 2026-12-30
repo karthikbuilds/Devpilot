@@ -27,6 +27,7 @@ export function RepoCard({ repo }: { repo: Repository }) {
     const indexMutation = useStartIndexing();
     const isIndexing = repo.indexStatus === "INDEXING" || indexMutation.isPending;
     const isFailed = repo.indexStatus === "FAILED";
+    const isOutdated = repo.indexStatus === "OUTDATED";
     const progress = getRepoProgress(repo);
 
     function openChat() {
@@ -170,6 +171,11 @@ export function RepoCard({ repo }: { repo: Repository }) {
                             <>
                                 <RotateCcw data-icon="inline-start" />
                                 Retry
+                            </>
+                        ) : isOutdated ? (
+                            <>
+                                <RotateCcw data-icon="inline-start" />
+                                Re-index
                             </>
                         ) : (
                             <>

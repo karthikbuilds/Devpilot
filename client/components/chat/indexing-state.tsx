@@ -52,6 +52,38 @@ export function IndexingState({
         );
     }
 
+    if (indexStatus === "OUTDATED" || indexStatus === "PENDING") {
+        const isOutdated = indexStatus === "OUTDATED";
+        return (
+            <Empty className="h-full border-0">
+                <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                        {isOutdated ? (
+                            <RotateCcw className="text-primary" />
+                        ) : (
+                            <AlertCircle />
+                        )}
+                    </EmptyMedia>
+                    <EmptyTitle>
+                        {isOutdated ? "Repository updates available" : "Repository not indexed"}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                        {isOutdated
+                            ? "New changes were pushed to GitHub. Re-index to chat with the latest code."
+                            : `Index ${repo.fullName} before starting a chat.`}
+                    </EmptyDescription>
+                </EmptyHeader>
+                <Button
+                    onClick={() => indexMutation.mutate(repo.id)}
+                    disabled={indexMutation.isPending}
+                >
+                    <RotateCcw data-icon="inline-start" />
+                    {isOutdated ? "Re-index repository" : "Index repository"}
+                </Button>
+            </Empty>
+        );
+    }
+
     return (
         <Empty className="h-full border-0">
             <EmptyHeader>

@@ -74,6 +74,12 @@ public class Repository {
     @Column(name = "indexed_at")
     private Instant indexedAt;
 
+    @Column(name = "github_pushed_at")
+    private Instant githubPushedAt;
+
+    @Column(name = "indexed_pushed_at")
+    private Instant indexedPushedAt;
+
     @Column(name = "chunk_count", nullable = false)
     @Builder.Default
     private int chunkCount = 0;

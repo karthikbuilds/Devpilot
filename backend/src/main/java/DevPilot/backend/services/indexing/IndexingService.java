@@ -74,6 +74,7 @@ public class IndexingService {
     private void doIndex(UUID repoId, UUID userId) {
         Repository repo = repositoryRepository.findByIdAndUserId(repoId, userId)
                 .orElseThrow(() -> new NotFoundException("Repository not found"));
+        Instant indexedPushedAt = repo.getGithubPushedAt();
         String token = userService.decryptAccessToken(userService.requiredById(userId));
         GithubApiClient.AuthenticatedClient github = gitHubApiClient.authenticatedClient(token);
 
@@ -130,7 +131,7 @@ public class IndexingService {
                     "Could not index " + failedFiles + " file(s); first failure: " + firstFailedPath);
         }
 
-        markReady(repoId, filePaths.size(), processed, totalChunks, repo.getFullName());
+        markReady(repoId, filePaths.size(), processed, totalChunks, indexedPushedAt, repo.getFullName());
     }
 
 
@@ -178,13 +179,22 @@ public class IndexingService {
         });
     }
 
-    protected void markReady(UUID repoId, int totalFiles, int processedFiles, int totalChunks, String fullName) {
+    protected void markReady(
+            UUID repoId,
+            int totalFiles,
+            int processedFiles,
+            int totalChunks,
+            Instant indexedPushedAt,
+            String fullName) {
         repositoryRepository.findById(repoId).ifPresent(repo -> {
-            repo.setIndexStatus(IndexStatus.READY);
+            repo.setIndexStatus(java.util.Objects.equals(repo.getGithubPushedAt(), indexedPushedAt)
+                    ? IndexStatus.READY
+                    : IndexStatus.OUTDATED);
             repo.setFilesTotal(totalFiles);
             repo.setFilesProcessed(processedFiles);
             repo.setChunkCount(totalChunks);
             repo.setIndexedAt(Instant.now());
+            repo.setIndexedPushedAt(indexedPushedAt);
             repo.setErrorMessage(null);
             repo.setUpdatedAt(Instant.now());
             repositoryRepository.save(repo);
