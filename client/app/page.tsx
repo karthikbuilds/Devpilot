@@ -16,6 +16,12 @@ export default function HomePage() {
         <header className="relative z-10 mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
           <BrandMark />
           <div className="flex items-center gap-2">
+            <Link
+                href="#about"
+                className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+            >
+              About
+            </Link>
             <ModeToggle />
             <Link
                 href="/login"
@@ -90,6 +96,41 @@ export default function HomePage() {
                   <p className="mt-1.5 text-sm text-muted-foreground">{item.body}</p>
                 </div>
             ))}
+          </section>
+
+          <section
+                id="about"
+                aria-labelledby="about-heading"
+                className="grid gap-8 rounded-3xl border bg-card/70 p-6 shadow-xs backdrop-blur md:grid-cols-[1.2fr_0.8fr] md:p-9"
+          >
+            <div className="space-y-4">
+                <p className="text-sm font-medium text-primary">About DevPilot</p>
+                <h2
+                    id="about-heading"
+                    className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl"
+                >
+                  Understand the code behind the repository.
+                </h2>
+                <p className="max-w-2xl text-muted-foreground text-pretty">
+                  DevPilot is a GitHub-connected assistant for exploring codebases.
+                  It retrieves relevant code before answering, so you can follow
+                  citations back to the files behind an answer instead of relying
+                  on an ungrounded guess.
+                </p>
+            </div>
+            <div className="space-y-4 rounded-2xl bg-muted/50 p-5">
+                <h3 className="font-medium">Built for evolving code</h3>
+                <p className="text-sm text-muted-foreground text-pretty">
+                  After a repository&apos;s initial index, DevPilot compares file
+                  revisions and updates only changed files. Unchanged code keeps
+                  its existing embeddings, while removed files are cleared from
+                  the index.
+                </p>
+                <p className="text-sm text-muted-foreground text-pretty">
+                  Connect a repository, let the first index complete, then ask
+                  questions about its structure, implementation, and behavior.
+                </p>
+            </div>
           </section>
         </main>
       </div>
