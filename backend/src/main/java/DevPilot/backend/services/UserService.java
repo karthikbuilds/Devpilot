@@ -1,4 +1,4 @@
-package DevPilot.backend.service;
+package DevPilot.backend.services;
 
 import DevPilot.backend.entity.User;
 import DevPilot.backend.repository.UserRepository;

@@ -8,7 +8,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 
 import DevPilot.backend.entity.User;
-import DevPilot.backend.service.UserService;
+import DevPilot.backend.services.UserService;
 import lombok.RequiredArgsConstructor;
 
 @Service
