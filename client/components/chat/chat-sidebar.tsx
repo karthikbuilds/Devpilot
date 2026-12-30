@@ -36,7 +36,7 @@ export function ChatSidebar({
                 <div className="space-y-1">
                     <p className="truncate text-sm font-medium">{repo.fullName}</p>
                     <div className="flex flex-wrap items-center gap-2">
-                        <IndexStatusBadge status={repo.indexStatus} />
+                        <IndexStatusBadge status={repo.indexStatus} indexedAt={repo.indexedAt} />
                         {repo.isPrivate && (
                             <span className="text-xs text-muted-foreground">Private</span>
                         )}

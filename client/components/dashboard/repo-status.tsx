@@ -2,26 +2,26 @@ import type { IndexStatus, Repository } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-export function indexStatusLabel(status: IndexStatus) {
+export function indexStatusLabel(status: IndexStatus, indexedAt?: string | null) {
     switch (status) {
+        case "PENDING":
+            return indexedAt ? "Updates available" : "Not indexed";
         case "READY":
             return "Ready";
         case "INDEXING":
             return "Indexing";
-        case "OUTDATED":
-            return "Updates available";
         case "FAILED":
             return "Failed";
-        default:
-            return "Not indexed";
     }
 }
 
 export function IndexStatusBadge({
                                      status,
+                                     indexedAt,
                                      className,
                                  }: {
     status: IndexStatus;
+    indexedAt?: string | null;
     className?: string;
 }) {
     const variant =
@@ -29,7 +29,7 @@ export function IndexStatusBadge({
             ? "default"
             : status === "FAILED"
                 ? "destructive"
-                : status === "INDEXING" || status === "OUTDATED"
+                : status === "INDEXING" || (status === "PENDING" && indexedAt != null)
                     ? "secondary"
                     : "outline";
 
@@ -38,7 +38,7 @@ export function IndexStatusBadge({
             {status === "INDEXING" && (
                 <span className="mr-1 size-1.5 animate-pulse rounded-full bg-current" />
             )}
-            {indexStatusLabel(status)}
+            {indexStatusLabel(status, indexedAt)}
         </Badge>
     );
 }

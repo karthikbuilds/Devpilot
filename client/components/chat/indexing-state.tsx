@@ -52,8 +52,8 @@ export function IndexingState({
         );
     }
 
-    if (indexStatus === "OUTDATED" || indexStatus === "PENDING") {
-        const isOutdated = indexStatus === "OUTDATED";
+    if (indexStatus === "PENDING") {
+        const isOutdated = repo.indexedAt != null;
         return (
             <Empty className="h-full border-0">
                 <EmptyHeader>

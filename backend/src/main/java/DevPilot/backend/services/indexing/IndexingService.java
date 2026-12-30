@@ -189,7 +189,7 @@ public class IndexingService {
         repositoryRepository.findById(repoId).ifPresent(repo -> {
             repo.setIndexStatus(java.util.Objects.equals(repo.getGithubPushedAt(), indexedPushedAt)
                     ? IndexStatus.READY
-                    : IndexStatus.OUTDATED);
+                    : IndexStatus.PENDING);
             repo.setFilesTotal(totalFiles);
             repo.setFilesProcessed(processedFiles);
             repo.setChunkCount(totalChunks);

@@ -34,9 +34,8 @@ const visibilityFilters = [
 const statusFilters: { value: FilterStatus; label: string }[] = [
     { value: "ALL", label: "All" },
     { value: "READY", label: "Ready" },
-    { value: "OUTDATED", label: "Needs re-indexing" },
     { value: "INDEXING", label: "Indexing" },
-    { value: "PENDING", label: "New" },
+    { value: "PENDING", label: "Needs indexing" },
     { value: "FAILED", label: "Failed" },
 ];
 

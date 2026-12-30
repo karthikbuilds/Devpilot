@@ -71,7 +71,7 @@ class RepoServiceTest {
         var result = repoService.syncAndListRepos(USER_ID);
 
         assertThat(repository.getGithubPushedAt()).isEqualTo(LATEST_PUSH);
-        assertThat(result.getFirst().indexStatus()).isEqualTo(IndexStatus.OUTDATED);
+        assertThat(result.getFirst().indexStatus()).isEqualTo(IndexStatus.PENDING);
     }
 
     @Test

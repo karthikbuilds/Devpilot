@@ -27,7 +27,7 @@ export function RepoCard({ repo }: { repo: Repository }) {
     const indexMutation = useStartIndexing();
     const isIndexing = repo.indexStatus === "INDEXING" || indexMutation.isPending;
     const isFailed = repo.indexStatus === "FAILED";
-    const isOutdated = repo.indexStatus === "OUTDATED";
+    const isOutdated = repo.indexStatus === "PENDING" && repo.indexedAt != null;
     const progress = getRepoProgress(repo);
 
     function openChat() {
@@ -62,7 +62,7 @@ export function RepoCard({ repo }: { repo: Repository }) {
                             <h3 className="truncate font-medium">{repo.name}</h3>
                         </div>
                     </div>
-                    <IndexStatusBadge status={repo.indexStatus} />
+                    <IndexStatusBadge status={repo.indexStatus} indexedAt={repo.indexedAt} />
                 </div>
             </div>
 

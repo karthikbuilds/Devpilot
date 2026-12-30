@@ -146,8 +146,8 @@ public class RepoService {
         }
 
         if (!githubPushedAt.equals(repo.getIndexedPushedAt())) {
-            repo.setIndexStatus(IndexStatus.OUTDATED);
-        } else if (repo.getIndexStatus() == IndexStatus.OUTDATED) {
+            repo.setIndexStatus(IndexStatus.PENDING);
+        } else if (repo.getIndexStatus() == IndexStatus.PENDING) {
             repo.setIndexStatus(IndexStatus.READY);
         }
     }

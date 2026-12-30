@@ -1,4 +1,4 @@
-export type IndexStatus = "PENDING" | "INDEXING" | "READY" | "OUTDATED" | "FAILED";
+export type IndexStatus = "PENDING" | "INDEXING" | "READY" | "FAILED";
 
 export type User = {
     id: string;

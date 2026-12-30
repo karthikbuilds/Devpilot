@@ -63,7 +63,12 @@ export function OverviewDashboard() {
         (repo) => repo.indexStatus === "INDEXING"
     ).length;
     const failedCount = repos.filter((repo) => repo.indexStatus === "FAILED").length;
-    const outdatedCount = repos.filter((repo) => repo.indexStatus === "OUTDATED").length;
+    const outdatedCount = repos.filter(
+        (repo) => repo.indexStatus === "PENDING" && repo.indexedAt != null
+    ).length;
+    const pendingCount = repos.filter(
+        (repo) => repo.indexStatus === "PENDING" && repo.indexedAt == null
+    ).length;
     const totalChunks = repos.reduce((sum, repo) => sum + repo.chunkCount, 0);
     const recentRepos = [...repos]
         .sort((a, b) => {
@@ -193,7 +198,7 @@ export function OverviewDashboard() {
                                     <div className="flex items-center justify-between gap-3">
                                         <span className="text-sm text-muted-foreground">Pending</span>
                                         <Badge variant="secondary">
-                                            {repos.filter((repo) => repo.indexStatus === "PENDING").length}
+                                            {pendingCount}
                                         </Badge>
                                     </div>
                                     <div className="flex items-center justify-between gap-3">
