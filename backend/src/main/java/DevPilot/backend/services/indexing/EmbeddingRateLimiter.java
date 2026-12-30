@@ -1,5 +1,6 @@
 package DevPilot.backend.services.indexing;
 
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -37,7 +38,16 @@ public class EmbeddingRateLimiter {
                 return;
             } catch (RuntimeException ex) {
                 ApiException apiException = findApiException(ex);
-                if (apiException == null || apiException.code() != 429 || retries >= MAX_RATE_LIMIT_RETRIES) {
+                if (apiException == null || apiException.code() != 429) {
+                    throw ex;
+                }
+                if (isDailyQuotaExceeded(apiException)) {
+                    throw new IllegalStateException(
+                            "Gemini's daily embedding request quota is exhausted. Wait for the quota reset "
+                                    + "or increase the project's quota before retrying indexing.",
+                            ex);
+                }
+                if (retries >= MAX_RATE_LIMIT_RETRIES) {
                     throw ex;
                 }
 
@@ -64,6 +74,12 @@ public class EmbeddingRateLimiter {
             }
         }
         return null;
+    }
+
+    private static boolean isDailyQuotaExceeded(ApiException apiException) {
+        String message = (apiException.message() + "\n" + apiException.getMessage())
+                .toLowerCase(Locale.ROOT);
+        return message.contains("per day") || message.contains("perday");
     }
 
     private static long retryDelayMs(ApiException apiException, int retryNumber) {

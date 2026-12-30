@@ -36,4 +36,23 @@ class EmbeddingRateLimiterTest {
             throw failure;
         })).isSameAs(failure);
     }
+
+    @Test
+    void stopsImmediatelyWhenDailyQuotaIsExhausted() {
+        EmbeddingRateLimiter limiter = new EmbeddingRateLimiter(1_200);
+        AtomicInteger attempts = new AtomicInteger();
+        ClientException failure = new ClientException(
+                429,
+                "Too Many Requests",
+                "Embed content requests per day limit exceeded; quotaId=PerDay");
+
+        assertThatThrownBy(() -> limiter.execute(() -> {
+            attempts.incrementAndGet();
+            throw failure;
+        }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("daily embedding request quota")
+                .hasCauseReference(failure);
+        assertThat(attempts).hasValue(1);
+    }
 }
